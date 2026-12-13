@@ -62,8 +62,8 @@ func TestParseDMSCoord(t *testing.T) {
 		{`0 deg 0' 0.00" S`, 0.0, 0.00001},
 		{`90 deg 0' 0.00" S`, -90.0, 0.00001},
 		{`180 deg 0' 0.00" W`, -180.0, 0.00001},
-		{`51 deg 30' 26.46" N`, 51.507350, 0.001},  // London
-		{`0 deg 7' 39.96" W`, -0.127767, 0.0001},   // London (slight west)
+		{`51 deg 30' 26.46" N`, 51.507350, 0.001}, // London
+		{`0 deg 7' 39.96" W`, -0.127767, 0.0001},  // London (slight west)
 	}
 
 	for _, tc := range cases {
@@ -90,7 +90,6 @@ func TestParseDMSCoordErrors(t *testing.T) {
 		})
 	}
 }
-
 
 // ── ComputeStats ─────────────────────────────────────────────────────────────
 
@@ -190,8 +189,8 @@ func TestComputeStatsZeroDt(t *testing.T) {
 
 func TestComputeStatsGPSCount(t *testing.T) {
 	frames := []Frame{
-		{SampleTime: 0, Lat: 0, Lon: 0},     // zero GPS — should not count
-		{SampleTime: time.Second, Lat: 1, Lon: 0}, // has GPS
+		{SampleTime: 0, Lat: 0, Lon: 0},               // zero GPS — should not count
+		{SampleTime: time.Second, Lat: 1, Lon: 0},     // has GPS
 		{SampleTime: 2 * time.Second, Lat: 0, Lon: 1}, // has GPS (lon only)
 	}
 	s := ComputeStats(frames)

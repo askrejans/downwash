@@ -25,8 +25,8 @@ import (
 // ---------- palette ---------------------------------------------------------
 
 var (
-	colBackground = color.RGBA{R: 14, G: 17, B: 23, A: 255}   // rich dark
-	colGrid       = color.RGBA{R: 36, G: 41, B: 52, A: 255}   // subtle grid
+	colBackground = color.RGBA{R: 14, G: 17, B: 23, A: 255}    // rich dark
+	colGrid       = color.RGBA{R: 36, G: 41, B: 52, A: 255}    // subtle grid
 	colASL        = color.RGBA{R: 99, G: 155, B: 255, A: 255}  // soft steel blue
 	colAGL        = color.RGBA{R: 56, G: 203, B: 137, A: 255}  // muted emerald
 	colSpeed      = color.RGBA{R: 255, G: 180, B: 50, A: 255}  // warm amber

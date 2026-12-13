@@ -39,8 +39,8 @@ func TestBuildTrackPtsJitterFilter(t *testing.T) {
 	const latPerM = 1.0 / 111_195.0
 	frames := []telemetry.Frame{
 		{SampleTime: 0, Lat: latPerM * 5, Lon: 0},
-		{SampleTime: time.Second, Lat: 10, Lon: 10},                      // jitter spike
-		{SampleTime: 2 * time.Second, Lat: latPerM * 10, Lon: 0},         // close to start
+		{SampleTime: time.Second, Lat: 10, Lon: 10},              // jitter spike
+		{SampleTime: 2 * time.Second, Lat: latPerM * 10, Lon: 0}, // close to start
 	}
 	pts := buildTrackPts(frames)
 	for _, pt := range pts {

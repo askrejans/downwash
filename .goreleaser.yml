@@ -45,10 +45,10 @@ nfpms:
   - id: downwash-linux
     package_name: downwash
     vendor: arvis
-    homepage: https://github.com/arvis/downwash
-    maintainer: arvis
+    homepage: https://github.com/askrejans/downwash
+    maintainer: askrejans
     description: DJI drone post-flight analysis toolkit
-    license: MIT
+    license: GPL-3.0-or-later
     formats:
       - deb
       - rpm

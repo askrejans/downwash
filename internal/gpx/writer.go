@@ -43,8 +43,8 @@ type metadata struct {
 }
 
 type track struct {
-	Name string    `xml:"name,omitempty"`
-	Seg  trackSeg  `xml:"trkseg"`
+	Name string   `xml:"name,omitempty"`
+	Seg  trackSeg `xml:"trkseg"`
 }
 
 type trackSeg struct {

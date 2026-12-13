@@ -4,8 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/askrejans/downwash/internal/mcpserver"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"log/slog"
 	"net/http"
 	"os"
@@ -14,9 +12,11 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
+	"github.com/askrejans/downwash/internal/mcpserver"
 	"github.com/askrejans/downwash/internal/pipeline"
 	"github.com/askrejans/downwash/internal/tui"
 )

@@ -7,15 +7,15 @@ import "charm.land/lipgloss/v2"
 
 // Cyberpunk colour palette — black, neon turquoise, greenish-blue, violet.
 var (
-	colorNeonCyan    = lipgloss.Color("#00FFDD") // neon turquoise
-	colorNeonViolet  = lipgloss.Color("#BF40FF") // electric violet
-	colorGreenBlue   = lipgloss.Color("#00CC99") // greenish-blue
-	colorNeonPink    = lipgloss.Color("#FF2E97") // hot pink accent
-	colorDimCyan     = lipgloss.Color("#337777") // muted cyan
-	colorText        = lipgloss.Color("#B0E0E6") // powder blue text
-	colorDark        = lipgloss.Color("#0A0A14") // near-black
-	colorSuccess     = lipgloss.Color("#00FF88") // neon green
-	colorError       = lipgloss.Color("#FF3355") // neon red
+	colorNeonCyan   = lipgloss.Color("#00FFDD") // neon turquoise
+	colorNeonViolet = lipgloss.Color("#BF40FF") // electric violet
+	colorGreenBlue  = lipgloss.Color("#00CC99") // greenish-blue
+	colorNeonPink   = lipgloss.Color("#FF2E97") // hot pink accent
+	colorDimCyan    = lipgloss.Color("#337777") // muted cyan
+	colorText       = lipgloss.Color("#B0E0E6") // powder blue text
+	colorDark       = lipgloss.Color("#0A0A14") // near-black
+	colorSuccess    = lipgloss.Color("#00FF88") // neon green
+	colorError      = lipgloss.Color("#FF3355") // neon red
 )
 
 var (

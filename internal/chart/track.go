@@ -19,9 +19,9 @@ import (
 )
 
 var (
-	colTrack  = color.RGBA{R: 255, G: 210, B: 50, A: 255} // amber track line
-	colStart  = color.RGBA{R: 50, G: 220, B: 130, A: 255} // green start marker
-	colEnd    = color.RGBA{R: 255, G: 80, B: 80, A: 255}  // red end marker
+	colTrack = color.RGBA{R: 255, G: 210, B: 50, A: 255} // amber track line
+	colStart = color.RGBA{R: 50, G: 220, B: 130, A: 255} // green start marker
+	colEnd   = color.RGBA{R: 255, G: 80, B: 80, A: 255}  // red end marker
 )
 
 // trackSize is the output image size in pixels.
