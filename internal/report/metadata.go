@@ -155,7 +155,7 @@ func MetadataDataContext(ctx context.Context, frames []telemetry.Frame, stats te
 			Available:        f.Available,
 		}
 		if !f.GPSTime.IsZero() {
-			rec.GPSTime = f.GPSTime.UTC().Format(time.RFC3339)
+			rec.GPSTime = f.GPSTime.UTC().Format(time.RFC3339Nano)
 		}
 		fr = append(fr, rec)
 	}

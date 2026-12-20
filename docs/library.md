@@ -94,7 +94,7 @@ and `BAROMETER:value` are also accepted. Legacy embedded-text sample framing
 follows [ExifTool’s QuickTime stream reader](https://github.com/exiftool/exiftool/blob/master/lib/Image/ExifTool/QuickTimeStream.pl). Ordinary subtitles do not become flight telemetry.
 
 Downwash metadata JSON version `1.0` can be reimported and reanalysed. Arbitrary
-flight-log CSV, encrypted DJI Fly/GO TXT/DAT, GoPro GPMF, Autel logs, Remote ID,
+flight-log CSV, encrypted DJI Fly/GO TXT/DAT, proprietary Autel logs, Remote ID,
 DJI PPK/RINEX and live SDK telemetry are separate formats and are not accepted as
 DJI video telemetry. The CLI keeps its exiftool fallback for other metadata that
 ExifTool can extract.
@@ -222,3 +222,11 @@ with valid movie information when no telemetry is present. `Process` and
 `ProcessJSON` still require actual telemetry; an info-only movie cannot produce
 flight reports or fabricated tracks. Malformed video metadata and unsupported
 binary telemetry protocols remain errors, rather than info-only successes.
+
+## Additional recording formats
+
+- GoPro [GPMF](https://github.com/gopro/gpmf-parser) gpmd streams with scaled GPS5 or GPS9 positions, fix quality, speed, dilution and available GPS clocks. GPS9 supplies independent times. GPS5 retains the packet UTC on its first reading. Presentation samples divide the packet interval evenly. The first reading and count of supported inertial, orientation, temperature and exposure streams are retained per packet in native axis order. Compressed streams are skipped.
+- [CAMM](https://developers.google.com/streetview/publish/camm-spec) types 0 through 7. Types 5 and 6 supply GPS. Sensor values retain separate timestamps and are grouped with the following GPS fix, or sampled at up to 10 Hz for motion-only footage. Ellipsoid height and GPS epoch seconds remain separate from mean sea level and UTC.
+- Checksummed [NMEA](https://gpsd.gitlab.io/gpsd/NMEA.html) RMC and GGA captions in timed text or SRT. Labeled latitude and longitude also accept lat/lon/lng, colons or equals, with optional alt_asl_m, height_m, alt_agl_m, speed_ms, speed_kmh and course_deg. Unqualified altitude_m stays separate.
+- Video details may include recording make, model, date, encoder, audio, average file bitrate and an ISO 6709 location. File location is a single tag. It contributes no route points. The caller should treat it as sensitive. Reading the sample description for AVC, HEVC, AV1, VP9, ProRes, MPEG-4, Motion JPEG or Dolby Vision does not imply a platform decoder is available.
+- Optional route_view and profile_view accept PNG bytes encoded as base64 for offline map and profile pages in Process. Hosts own basemap choice, permission and attribution. The engine does not fetch any map tiles.

@@ -4,10 +4,12 @@ package downwash
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/png"
 	"io"
 	"math"
 	"os"
@@ -50,6 +52,9 @@ type Request struct {
 	ZipOutput     bool   `json:"zip_output"`
 	StartOffsetMS int    `json:"start_offset_ms"`
 	EndTrimMS     int    `json:"end_trim_ms"`
+	// Optional pre-rendered route and profile for offline report composition.
+	RouteView   []byte `json:"route_view,omitempty"`
+	ProfileView []byte `json:"profile_view,omitempty"`
 }
 
 // Response contains the existing metadata schema plus generated file paths.
@@ -70,11 +75,12 @@ type Response struct {
 
 // VideoInfo contains movie measurements independent of flight telemetry.
 type VideoInfo struct {
-	DurationS float64 `json:"duration_s"`
-	Codec     string  `json:"codec"`
-	Width     int     `json:"width_px"`
-	Height    int     `json:"height_px"`
-	FrameRate float64 `json:"frame_rate_fps"`
+	DurationS float64        `json:"duration_s"`
+	Codec     string         `json:"codec"`
+	Width     int            `json:"width_px"`
+	Height    int            `json:"height_px"`
+	FrameRate float64        `json:"frame_rate_fps"`
+	Details   map[string]any `json:"details,omitempty"`
 }
 
 type analysis struct {
@@ -131,6 +137,14 @@ func Process(ctx context.Context, request Request) (Response, error) {
 	if request.OutputDir == "" {
 		return a.response, fmt.Errorf("downwash: output_dir is required")
 	}
+	for _, picture := range [][]byte{request.RouteView, request.ProfileView} {
+		if len(picture) > 0 {
+			config, err := png.DecodeConfig(bytes.NewReader(picture))
+			if err != nil || len(picture) > 12<<20 || config.Width > 4096 || config.Height > 4096 {
+				return a.response, fmt.Errorf("invalid route image")
+			}
+		}
+	}
 	if err := os.MkdirAll(request.OutputDir, 0o755); err != nil {
 		return a.response, fmt.Errorf("downwash: create output directory: %w", err)
 	}
@@ -180,10 +194,22 @@ func Process(ctx context.Context, request Request) (Response, error) {
 	}
 	write("markdown", "_report.md", !request.SkipMarkdown, func(path string) error { return report.Markdown(a.stats, base, a.codec, path) })
 	write("metadata", "_metadata.json", !request.SkipMetadata, func(path string) error { return report.MetadataJSON(a.frames, a.stats, base, a.codec, path) })
-	write("pdf", "_briefing.pdf", !request.SkipPDF, func(path string) error { return report.PDF(a.stats, base, a.codec, altPath, trackPath, path) })
+	write("pdf", "_briefing.pdf", !request.SkipPDF, func(path string) error {
+		return report.PDF(a.stats, base, a.codec, altPath, trackPath, path, request.RouteView, request.ProfileView)
+	})
+	if !request.SkipCharts {
+		for _, v := range []struct {
+			name string
+			data []byte
+		}{{"route", request.RouteView}, {"profile", request.ProfileView}} {
+			if len(v.data) != 0 {
+				write(v.name+"_png", "_"+v.name+".png", true, func(path string) error { return os.WriteFile(path, v.data, 0644) })
+			}
+		}
+	}
 	if request.ZipOutput {
 		files := make([]string, 0, len(a.response.Artifacts))
-		for _, key := range []string{"csv", "kml", "kmz", "gpx", "altitude_png", "track_png", "markdown", "metadata", "pdf"} {
+		for _, key := range []string{"csv", "kml", "kmz", "gpx", "altitude_png", "track_png", "route_png", "profile_png", "markdown", "metadata", "pdf"} {
 			if path := a.response.Artifacts[key]; path != "" {
 				files = append(files, path)
 			}
@@ -259,11 +285,12 @@ func readAnalysis(ctx context.Context, request Request) (analysis, error) {
 		var info telemetry.MP4Info
 		a.frames, info, err = telemetry.ExtractMP4(ctx, request.InputPath)
 		a.response.Format, a.response.Protocol, a.codec = "dji_djmd", info.Protocol, info.Codec
-		if info.Protocol == "dji_text" {
-			a.response.Format = "dji_text"
+		switch info.Protocol {
+		case "dji_text", "gopro_gpmf", "camm", "gps_text", "nmea":
+			a.response.Format = info.Protocol
 		}
 		if info.Codec != "" {
-			a.response.Video = &VideoInfo{info.DurationS, info.Codec, info.Width, info.Height, info.FrameRate}
+			a.response.Video = &VideoInfo{info.DurationS, info.Codec, info.Width, info.Height, info.FrameRate, info.Details}
 		}
 		a.response.Warnings = append(a.response.Warnings, info.Warnings...)
 	case ".srt":
@@ -281,12 +308,19 @@ func readAnalysis(ctx context.Context, request Request) (analysis, error) {
 			}
 		}
 		a.response.Format = "dji_srt"
+		if len(a.frames) > 0 {
+			if a.frames[0].Additional["nmea"] != nil {
+				a.response.Format = "nmea"
+			} else if a.frames[0].Additional["caption_format"] != nil {
+				a.response.Format = "gps_text"
+			}
+		}
 		a.response.Warnings = append(a.response.Warnings, "SRT may omit attitude, gimbal, camera settings, or absolute altitude. Only data present in the source can be extracted.")
 	case ".json":
 		a.frames, err = readMetadataContext(ctx, request.InputPath)
 		a.response.Format = "downwash_json"
 	default:
-		err = fmt.Errorf("supported sources are DJI MP4/MOV/LRF, bracketed DJI SRT, and Downwash metadata JSON")
+		err = fmt.Errorf("supported sources are MP4/MOV/LRF, telemetry SRT, and Downwash metadata JSON")
 	}
 	if err != nil {
 		return a, fmt.Errorf("downwash: read telemetry: %w", err)

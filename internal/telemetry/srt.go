@@ -14,6 +14,7 @@ import (
 )
 
 var (
+	captionRE   = regexp.MustCompile(`(?i)\b(lat|lon|lng|latitude|longitude|altitude_m|alt_asl_m|alt_agl_m|height_m|speed_ms|speed_kmh|course_deg)\s*[:=]\s*([-+]?\d+(?:\.\d+)?)\b`)
 	srtTimeRE   = regexp.MustCompile(`^(\d{2,}):(\d{2}):(\d{2})[,.](\d{3})\s*-->`)
 	srtKeyRE    = regexp.MustCompile(`(?i)\b(latitude|longitude|longtitude|rel_alt|abs_alt|drone_roll|drone_pitch|drone_yaw|gb_pitch|gb_yaw|gimbal_pitch|gimbal_yaw|iso|fnum|ct|shutter)\s*:\s*([^\]\s,]+)`)
 	srtExtraRE  = regexp.MustCompile(`(?i)\b([a-z][a-z0-9_]*)\s*:\s*([^\]\s,<>]+)`)
@@ -69,11 +70,56 @@ func parseSRT(ctx context.Context, r io.Reader, countBytes bool) ([]Frame, error
 			subtitleErr = err
 			return
 		}
+		if f, ok := nmea(text.String(), stamp); ok {
+			if err := CheckFrameCount(ctx, len(frames)+1); err != nil {
+				subtitleErr = err
+				return
+			}
+			frames = append(frames, f)
+			return
+		}
 		values := make(map[string]string)
 		for _, match := range matches(srtKeyRE) {
 			values[strings.ToLower(match[1])] = match[2]
 		}
 		additional := map[string]any{}
+		alias := map[string]string{}
+		for _, m := range matches(captionRE) {
+			alias[strings.ToLower(m[1])] = m[2]
+		}
+		if alias["lon"] == "" {
+			alias["lon"] = alias["lng"]
+		}
+		if alias["lat"] == "" {
+			alias["lat"] = alias["latitude"]
+		}
+		if alias["lon"] == "" {
+			alias["lon"] = alias["longitude"]
+		}
+		if alias["lat"] != "" && alias["lon"] != "" {
+			if values["latitude"] == "" || values["longitude"] == "" {
+				additional["caption_format"] = "gps"
+				values["latitude"] = alias["lat"]
+				values["longitude"] = alias["lon"]
+			}
+			for _, pair := range [][2]string{{"alt_asl_m", "abs_alt"}, {"alt_agl_m", "rel_alt"}, {"height_m", "rel_alt"}} {
+				if alias[pair[0]] != "" {
+					values[pair[1]] = alias[pair[0]]
+				}
+			}
+			for _, key := range []string{"speed_kmh", "speed_ms", "course_deg", "altitude_m"} {
+				if v, err := strconv.ParseFloat(alias[key], 64); err == nil && finite(v) {
+					switch key {
+					case "speed_kmh":
+						additional["horizontal_speed_ms"] = v / 3.6
+					case "speed_ms":
+						additional["horizontal_speed_ms"] = v
+					default:
+						additional[key] = v
+					}
+				}
+			}
+		}
 		for _, match := range matches(srtLegacyRE) {
 			key, value := strings.ToUpper(match[1]), match[2]
 			switch key {
@@ -230,7 +276,7 @@ func parseSRT(ctx context.Context, r io.Reader, countBytes bool) ([]Frame, error
 		return nil, fmt.Errorf("telemetry: read SRT: %w", err)
 	}
 	if len(frames) == 0 {
-		return nil, fmt.Errorf("telemetry: no supported DJI bracketed telemetry in SRT file")
+		return nil, fmt.Errorf("telemetry: no supported telemetry in SRT file")
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err

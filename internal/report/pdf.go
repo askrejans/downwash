@@ -1,6 +1,7 @@
 package report
 
 import (
+	"bytes"
 	"fmt"
 	"os"
 	"strings"
@@ -48,11 +49,17 @@ func PDF(
 	videoName, codec string,
 	altitudePNG, trackPNG string,
 	outputPath string,
+	views ...[]byte,
 ) error {
 	pdf := gofpdf.New("L", "mm", "A4", "")
 	pdf.SetAutoPageBreak(false, 0)
 
-	const totalPages = 4
+	totalPages := 4
+	for _, b := range views {
+		if len(b) > 0 {
+			totalPages++
+		}
+	}
 
 	// ── Page 1: Cover + GPS track ────────────────────────────────────────────
 	addPage(pdf)
@@ -70,6 +77,25 @@ func PDF(
 	addPage(pdf)
 	drawDetailPage(pdf, stats, codec, totalPages)
 
+	page := 4
+	for i, b := range views {
+		if len(b) == 0 {
+			continue
+		}
+		page++
+		addPage(pdf)
+		setFill(pdf, colHeaderBg)
+		pdf.Rect(0, 0, pdfPageW, pdfPageH, "F")
+		name := "Recording track"
+		if i > 0 {
+			name = "3D flight profile"
+		}
+		drawSectionHeader(pdf, name, 12)
+		options := gofpdf.ImageOptions{ImageType: "PNG"}
+		pdf.RegisterImageOptionsReader(name, options, bytes.NewReader(b))
+		pdf.ImageOptions(name, 14, 32, 269, 0, false, options, 0, "")
+		drawFooter(pdf, page, totalPages)
+	}
 	return pdf.OutputFileAndClose(outputPath)
 }
 
@@ -97,7 +123,7 @@ func drawCoverPage(pdf *gofpdf.Fpdf, stats telemetry.FlightStats, videoName, cod
 	if !stats.StartTime.IsZero() {
 		dateStr = stats.StartTime.UTC().Format("2006-01-02  15:04 UTC")
 	} else {
-		dateStr = time.Now().UTC().Format("2006-01-02  15:04 UTC")
+		dateStr = "Recording time unavailable"
 	}
 	pdf.SetFont("Helvetica", "", 10)
 	pdf.SetXY(pdfMargin, 14)

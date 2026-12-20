@@ -100,7 +100,7 @@ func TestMP4ChecksAggregateSampleBytesBeforeAnySampleRead(t *testing.T) {
 	data := syntheticMP4()
 	r := &cancelReadAt{source: bytes.NewReader(data)}
 	ctx := WithAnalysisLimits(context.Background(), AnalysisLimits{MaxFrames: 6000, MaxMetadataBytes: 8})
-	_, _, err := readDJITrack(ctx, r, int64(len(data)), syntheticTrack(t, data), "djmd")
+	_, _, err := readTimedTrack(ctx, r, int64(len(data)), syntheticTrack(t, data), "djmd")
 	if !errors.Is(err, ErrAnalysisLimit) || r.reads != 0 {
 		t.Fatalf("limit=%v reads=%d", err, r.reads)
 	}
@@ -110,7 +110,7 @@ func TestMP4CancellationStopsInsideOneChunk(t *testing.T) {
 	data := syntheticMP4()
 	ctx, cancel := context.WithCancel(context.Background())
 	r := &cancelReadAt{source: bytes.NewReader(data), cancel: cancel}
-	_, _, err := readDJITrack(ctx, r, int64(len(data)), syntheticTrack(t, data), "djmd")
+	_, _, err := readTimedTrack(ctx, r, int64(len(data)), syntheticTrack(t, data), "djmd")
 	if !errors.Is(err, context.Canceled) || r.reads != 1 {
 		t.Fatalf("cancel=%v reads=%d", err, r.reads)
 	}

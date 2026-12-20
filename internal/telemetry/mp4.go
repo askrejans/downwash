@@ -19,11 +19,12 @@ type MP4Info struct {
 	Width, Height int
 	FrameRate     float64
 	Warnings      []string
+	Details       map[string]any
 }
 
 // ErrNoTelemetry distinguishes a valid video without supported telemetry from
 // malformed media or an unsupported DJI binary protocol.
-var ErrNoTelemetry = errors.New("telemetry: this video has no embedded DJI telemetry track; use the original recording from the SD card or its matching SRT file")
+var ErrNoTelemetry = errors.New("telemetry: this video has no supported embedded telemetry track; use the original recording from the SD card or its matching SRT file")
 
 type mp4Box struct {
 	kind string
@@ -136,7 +137,8 @@ func ExtractMP4(ctx context.Context, path string) ([]Frame, MP4Info, error) {
 	}
 	var info MP4Info
 	var telemetryTracks [][]byte
-	var textTracks []mp4Box
+	var textTracks, sensorTracks []mp4Box
+	info.Details = movieDetails(ctx, moov)
 	for _, track := range tracks {
 		if err := ctx.Err(); err != nil {
 			return nil, info, err
@@ -162,31 +164,55 @@ func ExtractMP4(ctx context.Context, path string) ([]Frame, MP4Info, error) {
 			return nil, info, fmt.Errorf("telemetry: sample description count mismatch")
 		}
 		for _, description := range descriptions {
+			if codec := videoCodecs[description.kind]; codec != "" && info.Codec == "" {
+				info.Codec = codec
+				if err := readVideoInfo(ctx, track.data, description.data, &info); err != nil {
+					return nil, info, err
+				}
+				if info.DurationS > 0 {
+					info.Details["file_mbps"] = float64(stat.Size()) * 8 / 1e6 / info.DurationS
+				}
+				continue
+			}
 			switch description.kind {
+			case "camm", "gpmd":
+				sensorTracks = append(sensorTracks, mp4Box{description.kind, track.data})
+			case "mp4a", "ac-3", "ec-3", "Opus", "lpcm", "alac", "sowt":
+				info.Details["audio_codec"] = description.kind
+				if len(description.data) >= 28 {
+					info.Details["audio_channels"] = binary.BigEndian.Uint16(description.data[16:])
+					info.Details["sample_rate_hz"] = binary.BigEndian.Uint16(description.data[24:])
+				}
 			case "djmd":
 				telemetryTracks = append(telemetryTracks, track.data)
 			case "text", "tx3g":
 				textTracks = append(textTracks, mp4Box{description.kind, track.data})
-			case "avc1", "avc3":
-				info.Codec = "h264"
-			case "hvc1", "hev1":
-				info.Codec = "h265"
-			}
-			if description.kind == "avc1" || description.kind == "avc3" || description.kind == "hvc1" || description.kind == "hev1" {
-				if err := readVideoInfo(ctx, track.data, description.data, &info); err != nil {
-					return nil, info, err
-				}
 			}
 		}
 	}
 	if len(telemetryTracks) == 0 {
+		for _, track := range sensorTracks {
+			frames, protocol, err := readTimedTrack(ctx, f, stat.Size(), track.data, track.kind)
+			if err != nil {
+				return nil, info, err
+			}
+			if len(frames) > 0 {
+				info.Protocol = protocol
+				return frames, info, nil
+			}
+		}
 		for _, track := range textTracks {
-			frames, _, err := readDJITrack(ctx, f, stat.Size(), track.data, track.kind)
+			frames, _, err := readTimedTrack(ctx, f, stat.Size(), track.data, track.kind)
 			if err != nil {
 				return nil, info, err
 			}
 			if len(frames) > 0 {
 				info.Protocol = "dji_text"
+				if frames[0].Additional["nmea"] != nil {
+					info.Protocol = "nmea"
+				} else if frames[0].Additional["caption_format"] != nil {
+					info.Protocol = "gps_text"
+				}
 				return frames, info, nil
 			}
 		}
@@ -196,9 +222,9 @@ func ExtractMP4(ctx context.Context, path string) ([]Frame, MP4Info, error) {
 			}
 			return nil, info, ErrNoTelemetry
 		}
-		return nil, info, fmt.Errorf("telemetry: no supported video or DJI telemetry track")
+		return nil, info, fmt.Errorf("telemetry: no supported video or timed telemetry track")
 	}
-	frames, protocol, err := readDJITrack(ctx, f, stat.Size(), telemetryTracks[0], "djmd")
+	frames, protocol, err := readTimedTrack(ctx, f, stat.Size(), telemetryTracks[0], "djmd")
 	info.Protocol = protocol
 	if layout, ok := djiLayouts[protocol]; ok {
 		var absent []string
@@ -281,7 +307,7 @@ func readVideoInfo(ctx context.Context, track, description []byte, info *MP4Info
 	return nil
 }
 
-func readDJITrack(ctx context.Context, r io.ReaderAt, fileSize int64, track []byte, kind string) ([]Frame, string, error) {
+func readTimedTrack(ctx context.Context, r io.ReaderAt, fileSize int64, track []byte, kind string) ([]Frame, string, error) {
 	text := kind != "djmd"
 	mdhd, err := childBox(ctx, track, "mdia", "mdhd")
 	if err != nil {
@@ -406,6 +432,9 @@ func readDJITrack(ctx context.Context, r io.ReaderAt, fileSize int64, track []by
 	}
 	var frames []Frame
 	var protocol string
+	sensors := map[string]any{}
+	var sensorLast time.Duration
+	var motion []Frame
 	headerFields := map[string]any{}
 	var sample, timeUsed uint32
 	var ticks uint64
@@ -444,7 +473,34 @@ func readDJITrack(ctx context.Context, r io.ReaderAt, fileSize int64, track []by
 			var nextProtocol string
 			var hasFrame bool
 			var err error
-			if text {
+			if kind == "gpmd" || kind == "camm" {
+				ns := float64(ticks) / float64(scale) * 1e9
+				delta := float64(times[timeEntry].delta) / float64(scale) * 1e9
+				if ns+delta >= 1<<63 {
+					return nil, protocol, fmt.Errorf("metadata time overflow")
+				}
+				if kind == "gpmd" {
+					protocol = "gopro_gpmf"
+					frames, err = gpmf(ctx, data, time.Duration(ns), time.Duration(delta), frames)
+				} else {
+					protocol = "camm"
+					frame, hasFrame, err = cammFrame(data, time.Duration(ns), sensors)
+					if !hasFrame && len(frames) == 0 && len(sensors) > 0 && (len(motion) == 0 || time.Duration(ns)-sensorLast >= 100*time.Millisecond) {
+						if err := CheckFrameCount(ctx, len(motion)+1); err != nil {
+							return nil, protocol, err
+						}
+						sensorLast = time.Duration(ns)
+						frame.Additional = map[string]any{}
+						for k, v := range sensors {
+							frame.Additional[k] = v
+						}
+						motion = append(motion, frame)
+					}
+				}
+				if err != nil {
+					return nil, protocol, err
+				}
+			} else if text {
 				if len(data) < 2 {
 					return nil, protocol, fmt.Errorf("telemetry: truncated timed text sample")
 				}
@@ -512,6 +568,9 @@ func readDJITrack(ctx context.Context, r io.ReaderAt, fileSize int64, track []by
 	}
 	if sample != count {
 		return nil, protocol, fmt.Errorf("telemetry: incomplete DJI chunk table")
+	}
+	if len(frames) == 0 && kind == "camm" {
+		frames = motion
 	}
 	if len(frames) == 0 && !text {
 		return nil, protocol, fmt.Errorf("telemetry: DJI track contains no telemetry frames")

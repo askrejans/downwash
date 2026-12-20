@@ -230,7 +230,7 @@ func New(version string, local bool) *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{Name: "downwash_capabilities", Description: "Discover actual supported formats, transports and limits.", Annotations: annotation(true)}, func(ctx context.Context, req *mcp.CallToolRequest, args struct{}) (*mcp.CallToolResult, any, error) {
 		return nil, map[string]any{"formats": formats, "local_files": local, "batch": local, "video_conversion": local, "video_conversion_requires": "ffmpeg on PATH", "http_upload_limit_bytes": maxUpload, "maximum_retained_samples": 100000, "source_formats": []string{"mp4", "mov", "lrf", "srt", "json"}, "price": "free open-source engine"}, nil
 	})
-	mcp.AddTool(server, &mcp.Tool{Name: "downwash_analyze", Description: "Analyze supported DJI telemetry and recording details. Return full stats, availability, warnings and a page of telemetry samples.", Annotations: annotation(true)}, func(ctx context.Context, req *mcp.CallToolRequest, args analyzeArgs) (*mcp.CallToolResult, any, error) {
+	mcp.AddTool(server, &mcp.Tool{Name: "downwash_analyze", Description: "Analyze DJI, GoPro GPMF, CAMM, GPS captions, NMEA and recording details. Return full stats, availability, warnings and a page of telemetry samples.", Annotations: annotation(true)}, func(ctx context.Context, req *mcp.CallToolRequest, args analyzeArgs) (*mcp.CallToolResult, any, error) {
 		value, err := analyze(ctx, args, local)
 		return nil, value, err
 	})

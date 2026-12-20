@@ -1,14 +1,14 @@
 # downwash
 
-**DJI drone post-flight analysis toolkit written in Go.**
+**Video telemetry and post-flight analysis toolkit written in Go.**
 
-`downwash` processes DJI MP4 video files and produces a complete post-flight package — GPX tracks, altitude charts, flight-path maps, Markdown reports, and aviation-themed PDF briefings — from the embedded telemetry captured by your drone.
+`downwash` processes MP4, MOV and LRF recordings and produces a complete post-flight package — GPX tracks, altitude charts, flight-path maps, Markdown reports, and aviation-themed PDF briefings — from the embedded telemetry captured by your drone.
 
 ![logo](https://github.com/user-attachments/assets/60bcbb25-c3ab-4681-a9bd-4298853612d9)
 
 > *Downwash* is the aviation term for the air pushed downward by a rotor — your drone's data, pushed straight to you.
 
-> **Telemetry support:** Native decoding of 16 documented DJI timed-metadata protocols, bracketed DJI SRT subtitles, and Downwash metadata JSON. See the [protocol and field coverage](docs/library.md#source-coverage) for supported models and limits.
+> **Telemetry support:** Native decoding of 16 documented DJI timed-metadata protocols, GoPro GPMF, CAMM, NMEA and labeled GPS subtitles, and Downwash metadata JSON. See the [protocol and field coverage](docs/library.md#source-coverage) for supported models and limits.
 
 ---
 
