@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/draw"
 	"image/png"
 	"io"
 	"math"
@@ -126,6 +128,33 @@ func AnalyzeWithLimitsJSON(ctx context.Context, inputPath string, limits Analysi
 	return encoded
 }
 
+// PDFPNG converts wide-color PNGs for PDF embedding. The PDF writer splits
+// RGBA into color and mask using a one-byte stride per component, even for
+// 16-bit samples. Leave ordinary PNGs and the original chart exports intact.
+func PDFPNG(data []byte) ([]byte, error) {
+	cfg, err := png.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	if data[24] <= 8 { // PNG IHDR bit depth, validated by DecodeConfig.
+		return data, nil
+	}
+	if cfg.Width > 4096 || cfg.Height > 4096 {
+		return nil, fmt.Errorf("wide-color PDF image exceeds 4096 pixels per side")
+	}
+	src, err := png.Decode(bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	dst := image.NewNRGBA(src.Bounds())
+	draw.Draw(dst, dst.Bounds(), src, src.Bounds().Min, draw.Src)
+	var out bytes.Buffer
+	if err := png.Encode(&out, dst); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
+}
+
 // Process analyses a source and writes the requested reports, charts and tracks.
 // Export failures are recorded as warnings while successful artifacts remain
 // available. Source/validation failures return an error before writing outputs.
@@ -195,7 +224,17 @@ func Process(ctx context.Context, request Request) (Response, error) {
 	write("markdown", "_report.md", !request.SkipMarkdown, func(path string) error { return report.Markdown(a.stats, base, a.codec, path) })
 	write("metadata", "_metadata.json", !request.SkipMetadata, func(path string) error { return report.MetadataJSON(a.frames, a.stats, base, a.codec, path) })
 	write("pdf", "_briefing.pdf", !request.SkipPDF, func(path string) error {
-		return report.PDF(a.stats, base, a.codec, altPath, trackPath, path, request.RouteView, request.ProfileView)
+		views := [][]byte{request.RouteView, request.ProfileView}
+		for i, view := range views {
+			if len(view) != 0 {
+				b, err := PDFPNG(view)
+				if err != nil {
+					return fmt.Errorf("prepare route image: %w", err)
+				}
+				views[i] = b
+			}
+		}
+		return report.PDF(a.stats, base, a.codec, altPath, trackPath, path, views...)
 	})
 	if !request.SkipCharts {
 		for _, v := range []struct {

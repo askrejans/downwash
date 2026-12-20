@@ -2,8 +2,11 @@ package downwash
 
 import (
 	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
+	"image"
+	"image/color"
 	"image/png"
 	"os"
 	"path/filepath"
@@ -19,6 +22,40 @@ func testSource(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return path
+}
+
+func TestWideColorRoutePDF(t *testing.T) {
+	// Flutter on wide-color iPhones supplies 16-bit RGBA, including an alpha
+	// channel even for opaque drawings. Distinct rows expose stride errors.
+	src := image.NewNRGBA64(image.Rect(0, 0, 120, 68))
+	src.SetNRGBA64(2, 67, color.NRGBA64{R: 0x1111, G: 0xcccc, B: 0xffff, A: 0xffff})
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, src); err != nil {
+		t.Fatal(err)
+	}
+	normalized, err := PDFPNG(buf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, err := png.Decode(bytes.NewReader(normalized))
+	if err != nil || dst.Bounds() != src.Bounds() || dst.At(2, 67) != (color.NRGBA{R: 17, G: 204, B: 255, A: 255}) || dst.At(1, 0) != (color.NRGBA{}) {
+		t.Fatalf("lost color, alpha or last row: %v", err)
+	}
+	r, err := Process(context.Background(), Request{
+		InputPath: testSource(t), OutputDir: t.TempDir(),
+		RouteView: buf.Bytes(), ProfileView: buf.Bytes(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := os.ReadFile(r.Artifacts["pdf"])
+	if err != nil || bytes.Contains(doc, []byte("/BitsPerComponent 16")) || !bytes.Contains(doc, []byte("/Width 120")) {
+		t.Fatalf("invalid PDF route images: %v %v", err, r.Warnings)
+	}
+	picture, err := os.ReadFile(r.Artifacts["profile_png"])
+	if err != nil || !bytes.Equal(picture, buf.Bytes()) {
+		t.Fatal("standalone profile must keep source color depth")
+	}
 }
 
 func TestOfflineLibraryExports(t *testing.T) {
